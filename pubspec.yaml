@@ -1,0 +1,30 @@
+name: flutter_ar_placement
+description: "In-app AR placement plugin: load a local GLB and place it on a detected plane."
+version: 0.1.0
+homepage: https://github.com/codeiva-labs/flutter_ar_placement
+repository: https://github.com/codeiva-labs/flutter_ar_placement
+issue_tracker: https://github.com/codeiva-labs/flutter_ar_placement/issues
+
+environment:
+  sdk: ^3.14.3
+  flutter: '>=3.3.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+  plugin_platform_interface: ^2.0.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: dev.codeiva.flutter_ar_placement
+        pluginClass: FlutterArPlacementPlugin
+      ios:
+        pluginClass: FlutterArPlacementPlugin
