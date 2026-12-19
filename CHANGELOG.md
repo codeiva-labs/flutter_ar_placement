@@ -1,3 +1,13 @@
+## 0.3.0
+
+* iOS implementation: ARKit world tracking + SceneKit (`ARSCNView`) platform view.
+  Plane detection (horizontal / vertical / both), optional plane visualizers, tap-to-place
+  via `raycastQuery`, bottom-aligned local `.glb` loading through GLTFSceneKit,
+  `reset` / `clearModel` / `setScale` / `setRotation` / `setModel`, and the same
+  `onModelPlaced` / `onModelCleared` / `onError` events as Android.
+* `FlutterArPlacement.isSupported()` checks `ARWorldTrackingConfiguration.isSupported`.
+* Camera permission requested on first display (host app needs `NSCameraUsageDescription`).
+
 ## 0.2.0
 
 * Android implementation: ARCore plane detection and tap-to-place via SceneView 4.81.0

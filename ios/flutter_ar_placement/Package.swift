@@ -12,13 +12,19 @@ let package = Package(
         .library(name: "flutter-ar-placement", targets: ["flutter_ar_placement"])
     ],
     dependencies: [
-        .package(name: "FlutterFramework", path: "../FlutterFramework")
+        .package(name: "FlutterFramework", path: "../FlutterFramework"),
+        .package(url: "https://github.com/magicien/GLTFSceneKit", from: "0.4.0")
     ],
     targets: [
         .target(
             name: "flutter_ar_placement",
             dependencies: [
-                .product(name: "FlutterFramework", package: "FlutterFramework")
+                .product(name: "FlutterFramework", package: "FlutterFramework"),
+                .product(name: "GLTFSceneKit", package: "GLTFSceneKit")
+            ],
+            linkerSettings: [
+                .linkedFramework("ARKit"),
+                .linkedFramework("SceneKit")
             ],
             resources: [
                 // If your plugin requires a privacy manifest, for example if it uses any required

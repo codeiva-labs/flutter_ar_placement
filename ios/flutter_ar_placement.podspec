@@ -4,7 +4,7 @@
 #
 Pod::Spec.new do |s|
   s.name             = 'flutter_ar_placement'
-  s.version          = '0.2.0'
+  s.version          = '0.3.0'
   s.summary          = 'In-app AR placement plugin: load a local GLB and place it on a detected plane.'
   s.description      = <<-DESC
 In-app AR placement plugin: load a local GLB and place it on a detected plane.
@@ -15,6 +15,8 @@ In-app AR placement plugin: load a local GLB and place it on a detected plane.
   s.source           = { :path => '.' }
   s.source_files = 'flutter_ar_placement/Sources/flutter_ar_placement/**/*'
   s.dependency 'Flutter'
+  s.dependency 'GLTFSceneKit', '~> 0.3.0'
+  s.frameworks = 'ARKit', 'SceneKit'
   s.platform = :ios, '15.0'
 
   # Flutter.framework does not contain a i386 slice.
