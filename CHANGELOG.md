@@ -1,3 +1,17 @@
+## 0.2.6
+
+* **Image-target placement (`ArPlacementMode.image`)** — pin the model to a printed
+  reference image (an Atlas card face) instead of a world anchor. New
+  `ArPlacementOptions.mode`, `targetImagePath` (local file) and
+  `targetImageWidthMeters` (physical printed width). Android uses ARCore
+  `AugmentedImageDatabase` (built at runtime from the local PNG, via SceneView's
+  `RuntimeAugmentedImageDatabase` + `AugmentedImageNode`); iOS uses ARKit
+  `ARReferenceImage` / `ARImageAnchor`. No tap, no plane detection in this mode:
+  the model appears when the image is seen (`onModelPlaced`) and disappears when it
+  is lost (`onModelCleared`). The image pose is re-derived every frame it is seen,
+  so the model stays pinned even on a device whose visual-inertial tracking drifts.
+* New error codes: `targetImageMissing`, `targetImageLowQuality`, `targetImageInvalid`.
+
 ## 0.2.5
 
 * Fix the placed model drifting / sliding around even while the phone is held still.

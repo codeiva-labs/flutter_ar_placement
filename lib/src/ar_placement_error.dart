@@ -5,6 +5,9 @@ enum ArPlacementErrorCode {
   modelLoadFailed,
   sessionFailed,
   placementFailed,
+  targetImageMissing,
+  targetImageLowQuality,
+  targetImageInvalid,
   unknown;
 
   static ArPlacementErrorCode fromWire(String? value) {
@@ -19,6 +22,12 @@ enum ArPlacementErrorCode {
         return ArPlacementErrorCode.sessionFailed;
       case 'placementFailed':
         return ArPlacementErrorCode.placementFailed;
+      case 'targetImageMissing':
+        return ArPlacementErrorCode.targetImageMissing;
+      case 'targetImageLowQuality':
+        return ArPlacementErrorCode.targetImageLowQuality;
+      case 'targetImageInvalid':
+        return ArPlacementErrorCode.targetImageInvalid;
       default:
         return ArPlacementErrorCode.unknown;
     }

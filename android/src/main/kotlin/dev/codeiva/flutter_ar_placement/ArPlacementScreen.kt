@@ -1,5 +1,7 @@
 package dev.codeiva.flutter_ar_placement
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.util.Log
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -12,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.Lifecycle
 import com.google.ar.core.Anchor
+import com.google.ar.core.AugmentedImage
 import com.google.ar.core.Config
 import com.google.ar.core.Frame
 import com.google.ar.core.InstantPlacementPoint
@@ -20,6 +23,9 @@ import com.google.ar.core.TrackingState
 import io.github.sceneview.ModelLoadState
 import io.github.sceneview.SurfaceType
 import io.github.sceneview.ar.ARCoreAvailability
+import io.github.sceneview.ar.arcore.AddImageResult
+import io.github.sceneview.ar.arcore.rememberRuntimeAugmentedImageDatabase
+import io.github.sceneview.ar.node.AugmentedImageNode
 import io.github.sceneview.ar.ARPermissionHandler
 import io.github.sceneview.ar.ARSceneView
 import io.github.sceneview.ar.placementHit
@@ -31,8 +37,11 @@ import io.github.sceneview.rememberMaterialLoader
 import io.github.sceneview.rememberModelLoadState
 import io.github.sceneview.rememberModelLoader
 import io.github.sceneview.rememberOnGestureListener
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private const val TAG = "ArPlacementScreen"
+private const val IMAGE_TARGET_NAME = "atlas-card"
 
 /** Holds the latest ARCore frame without triggering recomposition on every frame. */
 private class LatestFrame {
@@ -77,6 +86,50 @@ internal fun ArPlacementScreen(
     val trackingGate = remember { TrackingStateGate() }
     var anchor by remember { mutableStateOf<Anchor?>(null) }
 
+    // IMAGE mode: one reference image (the printed card face) tracked by ARCore; the model
+    // lives on a node whose pose is the image's centre pose, so it follows the card instead
+    // of a world anchor that drifts with the device's visual-inertial tracking.
+    val imageMode = state.options.mode == PlacementMode.IMAGE
+    val targetDatabase = rememberRuntimeAugmentedImageDatabase()
+    var trackedImage by remember { mutableStateOf<AugmentedImage?>(null) }
+    var targetReady by remember { mutableStateOf(false) }
+
+    LaunchedEffect(imageMode, state.options.targetImagePath, state.options.targetImageWidthM) {
+        if (!imageMode) return@LaunchedEffect
+        val path = state.options.targetImagePath
+        if (path == null) {
+            onError("targetImageMissing", "No reference image path was provided")
+            return@LaunchedEffect
+        }
+        val bitmap: Bitmap? = withContext(Dispatchers.IO) {
+            runCatching {
+                BitmapFactory.decodeFile(path)?.let { decoded ->
+                    // ARCore requires ARGB_8888; decoded PNGs/BMPs can come back as RGB_565/ARGB_4444.
+                    if (decoded.config == Bitmap.Config.ARGB_8888) {
+                        decoded
+                    } else {
+                        decoded.copy(Bitmap.Config.ARGB_8888, false)
+                    }
+                }
+            }.getOrNull()
+        }
+        if (bitmap == null) {
+            onError("targetImageMissing", "Reference image could not be read: $path")
+            return@LaunchedEffect
+        }
+        when (val result = targetDatabase.addImage(
+            IMAGE_TARGET_NAME,
+            bitmap,
+            state.options.targetImageWidthM,
+        )) {
+            is AddImageResult.Added -> targetReady = true
+            is AddImageResult.LowQuality ->
+                onError("targetImageLowQuality", "The reference image has too few features to track")
+            is AddImageResult.Error ->
+                onError("targetImageInvalid", result.cause.message ?: "Reference image rejected")
+        }
+    }
+
     // reset() / clearModel(): drop the placed anchor and go back to scanning.
     LaunchedEffect(state.placementResetToken) {
         if (state.placementResetToken > 0) {
@@ -111,9 +164,22 @@ internal fun ArPlacementScreen(
         engine = engine,
         modelLoader = modelLoader,
         materialLoader = materialLoader,
-        planeFindingMode = state.options.planeDetection.planeFindingMode,
-        instantPlacementMode = Config.InstantPlacementMode.LOCAL_Y_UP,
-        planeRenderer = state.options.showPlaneVisualizers,
+        planeFindingMode = if (imageMode) {
+            Config.PlaneFindingMode.DISABLED
+        } else {
+            state.options.planeDetection.planeFindingMode
+        },
+        instantPlacementMode = if (imageMode) {
+            Config.InstantPlacementMode.DISABLED
+        } else {
+            Config.InstantPlacementMode.LOCAL_Y_UP
+        },
+        planeRenderer = state.options.showPlaneVisualizers && !imageMode,
+        sessionConfiguration = if (imageMode) {
+            { session, config -> targetDatabase.applyTo(config, session) }
+        } else {
+            null
+        },
         permissionHandler = permissionHandler,
         lifecycle = lifecycle,
         onSessionUpdated = { _, frame ->
@@ -140,6 +206,22 @@ internal fun ArPlacementScreen(
             // session that never reaches TRACKING (e.g. ARCore VIO failing on the device)
             // is indistinguishable from one where the user simply has not tapped yet:
             // every hit test is dropped silently and the UI waits forever.
+            if (imageMode) {
+                frame.getUpdatedTrackables(AugmentedImage::class.java).forEach { image ->
+                    if (image.name != IMAGE_TARGET_NAME) return@forEach
+                    val tracking = image.trackingState == TrackingState.TRACKING
+                    if (tracking && trackedImage == null) {
+                        trackedImage = image
+                        onModelPlaced()
+                    } else if (tracking) {
+                        // ARCore reuses the same AugmentedImage instance per frame.
+                        trackedImage = image
+                    } else if (trackedImage != null) {
+                        trackedImage = null
+                        onModelCleared()
+                    }
+                }
+            }
             val camera = frame.camera
             val state = trackingStateWire(camera.trackingState)
             val reason = if (camera.trackingState == TrackingState.TRACKING) {
@@ -151,8 +233,14 @@ internal fun ArPlacementScreen(
                 onTrackingStateChanged(state, reason)
             }
         },
-        onSessionCreated = { session -> latestSession.session = session },
-        onSessionResumed = { session -> latestSession.session = session },
+        onSessionCreated = { session ->
+            latestSession.session = session
+            if (imageMode) targetDatabase.bind(session)
+        },
+        onSessionResumed = { session ->
+            latestSession.session = session
+            if (imageMode) targetDatabase.bind(session)
+        },
         onSessionFailed = { error ->
             Log.e(TAG, "AR session failed", error)
             onError("sessionFailed", error.message)
@@ -168,7 +256,8 @@ internal fun ArPlacementScreen(
             }
         },
         onGestureListener = rememberOnGestureListener(
-            onSingleTapConfirmed = { event, node ->
+            onSingleTapConfirmed = onSingleTap@{ event, node ->
+                if (imageMode) return@onSingleTap
                 // Taps on an existing scene node are ignored so the placed model is not
                 // duplicated underneath itself.
                 if (node == null) {
@@ -230,6 +319,31 @@ internal fun ArPlacementScreen(
             },
         ),
     ) {
+        if (imageMode) {
+            val current = trackedImage
+            if (current != null && targetReady) {
+                AugmentedImageNode(
+                    augmentedImage = current,
+                    // The card's centre pose is the anchor: the model sits on the card face.
+                    applyImageScale = false,
+                ) {
+                    val ready = modelLoadState as? ModelLoadState.Ready
+                    if (ready != null) {
+                        ModelNode(
+                            modelInstance = ready.instance,
+                            // Lift the model so its bottom rests on the card plane.
+                            position = Position(x = 0f, y = 0.01f, z = 0f),
+                            rotation = Rotation(
+                                x = 0f,
+                                y = Math.toDegrees(state.rotationY.toDouble()).toFloat(),
+                                z = 0f,
+                            ),
+                            scale = Scale(state.scale),
+                        )
+                    }
+                }
+            }
+        }
         anchor?.let { placedAnchor ->
             AnchorNode(anchor = placedAnchor) {
                 val ready = modelLoadState as? ModelLoadState.Ready

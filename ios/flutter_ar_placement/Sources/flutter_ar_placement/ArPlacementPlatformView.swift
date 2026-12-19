@@ -39,6 +39,8 @@ final class ArPlacementPlatformView: NSObject, FlutterPlatformView, ARSCNViewDel
   private var modelRootNode: SCNNode?
   private var placedAnchor: ARAnchor?
   private var placedNode: SCNNode?
+  /// Image mode: the ARImageAnchor's node currently carrying the model.
+  private var imageAnchorNode: SCNNode?
   private var planeNodes: [UUID: SCNNode] = [:]
 
   private var modelScale: Float
@@ -168,10 +170,37 @@ final class ArPlacementPlatformView: NSObject, FlutterPlatformView, ARSCNViewDel
   private func runSession() {
     guard !isSessionRunning else { return }
     let configuration = ARWorldTrackingConfiguration()
-    configuration.planeDetection = options.planeDetection.planeDetection
     configuration.frameSemantics = [.lightEstimation]
+
+    if options.mode == .image {
+      // Image-target mode: the model is pinned to the printed card. The anchor pose is
+      // re-derived from the card image every frame it is seen, so it does not depend on
+      // world tracking staying accurate.
+      guard let referenceImage = loadReferenceImage() else {
+        onError("targetImageMissing", "Reference image could not be loaded: \(options.targetImagePath ?? "")")
+        return
+      }
+      configuration.planeDetection = []
+      configuration.detectionImages = [referenceImage]
+      configuration.maximumNumberOfTrackedImages = 1
+    } else {
+      configuration.planeDetection = options.planeDetection.planeDetection
+    }
+
     sceneView.session.run(configuration, options: [.resetTracking, .removeExistingAnchors])
     isSessionRunning = true
+  }
+
+  /// Builds an ARKit reference image from the card artwork file at its physical printed width.
+  private func loadReferenceImage() -> ARReferenceImage? {
+    guard let path = options.targetImagePath else { return nil }
+    let url = path.hasPrefix("file://") ? (URL(string: path) ?? URL(fileURLWithPath: path)) : URL(fileURLWithPath: path)
+    guard let image = UIImage(contentsOfFile: url.path), let cgImage = image.cgImage else { return nil }
+    let width = CGFloat(options.targetImageWidthMeters ?? 0.055)
+    guard width > 0 else { return nil }
+    let reference = ARReferenceImage(cgImage, orientation: .up, physicalWidth: width)
+    reference.name = "atlas-card"
+    return reference
   }
 
   private func pauseSession() {
@@ -245,6 +274,10 @@ final class ArPlacementPlatformView: NSObject, FlutterPlatformView, ARSCNViewDel
     if let placedNode = placedNode {
       placedNode.addChildNode(wrapper)
       applyTransformToModel()
+    } else if let imageAnchorNode = imageAnchorNode {
+      wrapper.position = SCNVector3(x: 0, y: 0.01, z: 0)
+      imageAnchorNode.addChildNode(wrapper)
+      applyTransformToModel()
     }
   }
 
@@ -261,6 +294,7 @@ final class ArPlacementPlatformView: NSObject, FlutterPlatformView, ARSCNViewDel
   // MARK: - Placement
 
   @objc private func handleTap(_ recognizer: UITapGestureRecognizer) {
+    if options.mode == .image { return }
     let location = recognizer.location(in: sceneView)
     let alignment: ARRaycastQuery.TargetAlignment
     switch options.planeDetection {
@@ -298,6 +332,8 @@ final class ArPlacementPlatformView: NSObject, FlutterPlatformView, ARSCNViewDel
     modelRootNode?.removeFromParentNode()
     placedNode?.removeFromParentNode()
     placedNode = nil
+    imageAnchorNode?.removeFromParentNode()
+    imageAnchorNode = nil
     if notify {
       onCleared()
     }
@@ -306,6 +342,19 @@ final class ArPlacementPlatformView: NSObject, FlutterPlatformView, ARSCNViewDel
   // MARK: - ARSCNViewDelegate
 
   func renderer(_ renderer: SCNSceneRenderer, didAdd node: SCNNode, for anchor: ARAnchor) {
+    if let imageAnchor = anchor as? ARImageAnchor {
+      imageAnchorNode = node
+      if let modelRootNode = modelRootNode, modelRootNode.parent == nil {
+        // Stand the model up on the card: slightly above the card plane, centred.
+        modelRootNode.position = SCNVector3(x: 0, y: 0.01, z: 0)
+        node.addChildNode(modelRootNode)
+        applyTransformToModel()
+      }
+      if imageAnchor.isTracked {
+        onPlaced()
+      }
+      return
+    }
     if anchor.name == ArPlacementPlatformView.placementAnchorName {
       placedNode = node
       if let modelRootNode = modelRootNode, modelRootNode.parent == nil {
@@ -320,15 +369,36 @@ final class ArPlacementPlatformView: NSObject, FlutterPlatformView, ARSCNViewDel
   }
 
   func renderer(_ renderer: SCNSceneRenderer, didUpdate node: SCNNode, for anchor: ARAnchor) {
+    if let imageAnchor = anchor as? ARImageAnchor {
+      let isTracked = imageAnchor.isTracked
+      if isTracked != imageAnchorWasTracked {
+        imageAnchorWasTracked = isTracked
+        if isTracked {
+          onPlaced()
+        } else {
+          onCleared()
+        }
+      }
+      return
+    }
     guard let planeAnchor = anchor as? ARPlaneAnchor, options.showPlaneVisualizers else { return }
     updatePlaneNode(for: planeAnchor)
   }
 
   func renderer(_ renderer: SCNSceneRenderer, didRemove node: SCNNode, for anchor: ARAnchor) {
+    if anchor is ARImageAnchor {
+      imageAnchorWasTracked = false
+      imageAnchorNode = nil
+      onCleared()
+      return
+    }
     if anchor is ARPlaneAnchor {
       planeNodes.removeValue(forKey: anchor.identifier)
     }
   }
+
+  /// Tracks the last reported "card is visible" state so onPlaced/onCleared fire once per change.
+  private var imageAnchorWasTracked = false
 
   // MARK: - ARSessionDelegate
 
