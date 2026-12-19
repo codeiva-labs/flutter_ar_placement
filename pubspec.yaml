@@ -1,6 +1,6 @@
 name: flutter_ar_placement
 description: "In-app AR placement plugin: load a local GLB and place it on a detected plane."
-version: 0.2.2
+version: 0.2.3
 homepage: https://github.com/codeiva-labs/flutter-ar-placement
 repository: https://github.com/codeiva-labs/flutter-ar-placement
 issue_tracker: https://github.com/codeiva-labs/flutter-ar-placement/issues
