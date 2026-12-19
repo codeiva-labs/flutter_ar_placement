@@ -1,7 +1,6 @@
 package dev.codeiva.flutter_ar_placement
 
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
@@ -22,9 +21,7 @@ internal class ArPlacementComposeHostView : ViewModelStoreOwner, SavedStateRegis
     private val savedStateController = SavedStateRegistryController.create(this)
     private val store = ViewModelStore()
 
-    private val lifecycleRegistry = LifecycleRegistry(this).apply {
-        currentState = Lifecycle.State.RESUMED
-    }
+    private val lifecycleRegistry = LifecycleRegistry(this)
 
     override val lifecycle: Lifecycle get() = lifecycleRegistry
 
@@ -34,11 +31,17 @@ internal class ArPlacementComposeHostView : ViewModelStoreOwner, SavedStateRegis
     override val viewModelStore: ViewModelStore get() = store
 
     init {
+        // performAttach() requires the owner's lifecycle to still be INITIALIZED
+        // (SavedStateRegistryImpl.performAttach throws "Restarter must be created
+        // only during owner's initialization stage" otherwise), so move to RESUMED
+        // only after attach + restore.
         savedStateController.performAttach()
         savedStateController.performRestore(null)
+        lifecycleRegistry.currentState = Lifecycle.State.RESUMED
     }
 
     fun dispose() {
+        runCatching { lifecycleRegistry.currentState = Lifecycle.State.DESTROYED }
         store.clear()
     }
 }

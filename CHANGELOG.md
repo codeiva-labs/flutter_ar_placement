@@ -1,3 +1,12 @@
+## 0.2.1
+
+* Fix Android crash on platform-view creation: `ArPlacementComposeHostView` moved its
+  `LifecycleRegistry` to `RESUMED` before `SavedStateRegistryController.performAttach()`,
+  which throws `IllegalStateException: Restarter must be created only during owner's
+  initialization stage` on androidx.savedstate (the "Restarter…" error when
+  `ArPlacementView` is mounted). The registry now stays `INITIALIZED` through
+  attach + restore and is moved to `RESUMED` afterwards, then `DESTROYED` on dispose.
+
 ## 0.2.0
 
 * Android implementation: ARCore plane detection and tap-to-place via SceneView 4.81.0
