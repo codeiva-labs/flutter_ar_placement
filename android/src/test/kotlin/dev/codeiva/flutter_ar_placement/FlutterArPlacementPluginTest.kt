@@ -8,7 +8,7 @@ import kotlin.test.assertTrue
 
 internal class FlutterArPlacementPluginTest {
     @Test
-    fun isSupported_returnsFalseWhileScaffold() {
+    fun isSupported_returnsFalseWhenArCoreIsUnavailable() {
         val plugin = FlutterArPlacementPlugin()
         var value: Any? = null
         var completed = false

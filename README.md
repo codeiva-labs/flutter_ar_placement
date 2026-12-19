@@ -60,14 +60,42 @@ asset. The host app is responsible for downloading/caching it.
 
 | Platform | Status |
 | --- | --- |
-| Android | Scaffold — channel plumbing only; ARCore/SceneView rendering in stage 2 (`0.2.0`). `isSupported()` returns `false` until then. |
-| iOS | Scaffold — channel plumbing only; ARKit/RealityKit rendering in stage 3 (`0.3.0`). |
+| Android | Implemented (`0.2.0`) — ARCore via SceneView 4.81.0 (Filament, Compose), plane detection, tap-to-place, local GLB loading. |
+| iOS | Implemented (`0.3.0`) — ARKit (`ARSCNView`, SceneKit) with plane detection, tap-to-place and local GLB loading via GLTFSceneKit. |
 
-## Android integration notes (stage 2+)
+## Android integration notes
 
+The plugin manifest already declares what ARCore needs:
+
+- `android.permission.CAMERA`
 - `uses-feature android:name="android.hardware.camera.ar" android:required="false"`
-- `<meta-data android:name="com.google.ar.core" android:value="required" />` (or `optional` with graceful fallback)
-- Camera permission is requested by ARCore / SceneView.
+- `<meta-data android:name="com.google.ar.core" android:value="optional" />`
+
+Camera permission is requested at runtime by the AR view the first time it is shown
+(via the host `FlutterActivity`; no `ComponentActivity` is required).
+
+`isSupported()` resolves ARCore availability asynchronously (`ArCoreApk.checkAvailabilityAsync`)
+and returns `true` when the device supports ARCore (including when Google Play Services for AR
+still needs to be installed — the AR view then runs ARCore's install/update flow).
+
+## iOS integration notes
+
+- Add `NSCameraUsageDescription` to the host app's `Info.plist` (ARKit requires camera access).
+- The plugin uses ARKit world tracking (`ARWorldTrackingConfiguration`) with an `ARSCNView`, and
+  loads the local `.glb` with [GLTFSceneKit](https://github.com/magicien/GLTFSceneKit)
+  (CocoaPods dependency `GLTFSceneKit ~> 0.3.0`; Swift Package dependency `>= 0.4.0`).
+- `isSupported()` returns `ARWorldTrackingConfiguration.isSupported`.
+- Camera permission is requested on first display; denial emits `permissionDenied`.
+- Behaviour matches Android: tap a plane/system to place (raycast), bottom-aligned model,
+  `reset` / `clearModel` / `setScale` / `setRotation` / `setModel` and the same events.
+
+### Behaviour on Android
+
+- Tap a detected plane (or an instant-placement point) to place the model; bottom-aligned on
+  the anchor. Tapping again moves the model to the new hit.
+- `reset()` / `clearModel()` detach the anchor and emit `onModelCleared`.
+- `setScale()` / `setRotation()` update the placed model live; `setModel()` loads a new file.
+- `onError` codes: `unsupported`, `permissionDenied`, `modelLoadFailed`, `sessionFailed`.
 
 ## Example
 
