@@ -14,6 +14,7 @@ import com.google.ar.core.Anchor
 import com.google.ar.core.Config
 import com.google.ar.core.Frame
 import io.github.sceneview.ModelLoadState
+import io.github.sceneview.SurfaceType
 import io.github.sceneview.ar.ARCoreAvailability
 import io.github.sceneview.ar.ARPermissionHandler
 import io.github.sceneview.ar.ARSceneView
@@ -72,8 +73,14 @@ internal fun ArPlacementScreen(
         }
     }
 
+    // TextureSurface (TextureView) rather than the default Surface (SurfaceView):
+    // the Compose hierarchy lives inside a Flutter platform view, which Flutter hosts
+    // in a texture layer. A SurfaceView punches a hole in the window and is only
+    // partially composited there (camera visible in a strip at the top). A TextureView
+    // renders inline into the platform view's own buffer, so it fills the view.
     ARSceneView(
         modifier = Modifier.fillMaxSize(),
+        surfaceType = SurfaceType.TextureSurface,
         engine = engine,
         modelLoader = modelLoader,
         materialLoader = materialLoader,

@@ -1,3 +1,12 @@
+## 0.2.3
+
+* Fix Android camera preview only covering a strip at the top of the view: `ARSceneView`
+  now uses `SurfaceType.TextureSurface` (TextureView) instead of the default
+  `SurfaceType.Surface`. The plugin's Compose scene lives inside a Flutter platform view,
+  which Flutter hosts in a texture layer (`createForTextureLayer`); a `SurfaceView`
+  punches a hole into the window and does not composite into that layer, so only part of
+  the camera was visible. A `TextureView` renders inline into the platform view's buffer.
+
 ## 0.2.2
 
 * Fix Android crash on the next step of platform-view creation: the host `ComposeView`
