@@ -12,7 +12,8 @@ import 'platform_interface.dart';
 const String kArPlacementViewType = 'dev.codeiva/flutter_ar_placement_view';
 
 /// A widget that hosts an AR session and places a local `.glb` model on a
-/// detected plane.
+/// detected plane ([ArPlacementMode.plane]) or on a tracked reference image
+/// ([ArPlacementMode.image]).
 ///
 /// The view waits for [FlutterArPlacement.isSupported]; if the device or
 /// platform is not supported it shows [unsupportedBuilder] (or a short

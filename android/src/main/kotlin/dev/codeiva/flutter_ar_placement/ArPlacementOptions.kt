@@ -30,6 +30,11 @@ internal data class ArPlacementOptions(
     val showPlaneVisualizers: Boolean = true,
     val scale: Float = 1f,
     val rotationY: Float = 0f,
+    val mode: PlacementMode = PlacementMode.PLANE,
+    /** Local file path of the reference image to track (the printed card face). */
+    val targetImagePath: String? = null,
+    /** Physical width of the printed target image, in metres. */
+    val targetImageWidthM: Float? = null,
 ) {
     companion object {
         fun fromMap(map: Map<*, *>?): ArPlacementOptions {
@@ -38,7 +43,18 @@ internal data class ArPlacementOptions(
             val showPlanes = map["showPlaneVisualizers"] as? Boolean ?: true
             val scale = (map["scale"] as? Number)?.toFloat() ?: 1f
             val rotationY = (map["rotationY"] as? Number)?.toFloat() ?: 0f
-            return ArPlacementOptions(plane, showPlanes, scale, rotationY)
+            val mode = PlacementMode.fromWire(map["mode"] as? String)
+            val targetImagePath = (map["targetImagePath"] as? String)?.takeIf { it.isNotBlank() }
+            val targetImageWidthM = (map["targetImageWidthM"] as? Number)?.toFloat()
+            return ArPlacementOptions(
+                planeDetection = plane,
+                showPlaneVisualizers = showPlanes,
+                scale = scale,
+                rotationY = rotationY,
+                mode = mode,
+                targetImagePath = targetImagePath,
+                targetImageWidthM = targetImageWidthM,
+            )
         }
     }
 }

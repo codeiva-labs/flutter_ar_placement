@@ -107,6 +107,7 @@ void main() {
         'showPlaneVisualizers': true,
         'scale': 1.0,
         'rotationY': 0.0,
+        'mode': 'plane',
       });
     });
 
@@ -123,6 +124,26 @@ void main() {
           'showPlaneVisualizers': false,
           'scale': 2.0,
           'rotationY': 0.5,
+          'mode': 'plane',
+        },
+      );
+    });
+
+    test('serialises image-target mode', () {
+      expect(
+        const ArPlacementOptions(
+          mode: ArPlacementMode.image,
+          targetImagePath: '/tmp/card.png',
+          targetImageWidthMeters: 0.055,
+        ).toMap(),
+        <String, Object?>{
+          'planeDetection': 'both',
+          'showPlaneVisualizers': true,
+          'scale': 1.0,
+          'rotationY': 0.0,
+          'mode': 'image',
+          'targetImagePath': '/tmp/card.png',
+          'targetImageWidthM': 0.055,
         },
       );
     });
