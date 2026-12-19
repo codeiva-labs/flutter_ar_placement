@@ -3,6 +3,7 @@ package dev.codeiva.flutter_ar_placement
 import android.content.Context
 import android.view.View
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.createLifecycleAwareWindowRecomposer
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
@@ -35,6 +36,16 @@ internal class ArPlacementPlatformView(
         composeView.setViewTreeLifecycleOwner(lifecycleOwner)
         composeView.setViewTreeSavedStateRegistryOwner(composeHost)
         composeView.setViewTreeViewModelStoreOwner(composeHost)
+
+        // Never let Compose resolve the *window* recomposer: that path walks up to the
+        // activity's root view (FlutterView), which has no ViewTreeLifecycleOwner, and
+        // throws "ViewTreeLifecycleOwner not found from FlutterView". Create a
+        // lifecycle-aware recomposer bound to our own owner and set it explicitly.
+        composeView.setParentCompositionContext(
+            composeView.createLifecycleAwareWindowRecomposer(
+                lifecycle = lifecycleOwner.lifecycle,
+            ),
+        )
 
         val handler = plugin.arPermissionHandler
         composeView.setContent {
