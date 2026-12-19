@@ -243,6 +243,72 @@ void main() {
       expect(received?.message, 'bad glb');
     });
 
+    testWidgets('routes native tracking state to controller and callback', (
+      tester,
+    ) async {
+      mockChannel((call) async => call.method == 'isSupported' ? false : null);
+      final controller = FlutterArPlacementController();
+      ArTrackingInfo? received;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ArPlacementView(
+            modelPath: '/tmp/model.glb',
+            controller: controller,
+            onTrackingChanged: (info) => received = info,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await messenger.handlePlatformMessage(
+        MethodChannelFlutterArPlacement.channel.name,
+        const StandardMethodCodec().encodeMethodCall(
+          MethodCall('onTrackingStateChanged', <String, Object?>{
+            'controllerId': controller.controllerId,
+            'state': 'paused',
+            'reason': 'NONE',
+          }),
+        ),
+        (_) {},
+      );
+      await tester.pump();
+
+      expect(received?.state, ArTrackingState.paused);
+      expect(controller.tracking.value.state, ArTrackingState.paused);
+    });
+
+    testWidgets('routes native placement miss to callback', (tester) async {
+      mockChannel((call) async => call.method == 'isSupported' ? false : null);
+      final controller = FlutterArPlacementController();
+      ArPlacementMissReason? missed;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: ArPlacementView(
+            modelPath: '/tmp/model.glb',
+            controller: controller,
+            onPlacementMissed: (reason) => missed = reason,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await messenger.handlePlatformMessage(
+        MethodChannelFlutterArPlacement.channel.name,
+        const StandardMethodCodec().encodeMethodCall(
+          MethodCall('onPlacementMissed', <String, Object?>{
+            'controllerId': controller.controllerId,
+            'reason': 'notTracking',
+          }),
+        ),
+        (_) {},
+      );
+      await tester.pump();
+
+      expect(missed, ArPlacementMissReason.notTracking);
+    });
+
     testWidgets('does not dispose a caller-supplied controller', (
       tester,
     ) async {
@@ -266,4 +332,38 @@ void main() {
       expect(debugDefaultTargetPlatformOverride, isNull);
     });
   });
+
+  group('ArTrackingInfo', () {
+    test('parses wire values', () {
+      final info = ArTrackingInfo.fromMap(<Object?, Object?>{
+        'state': 'paused',
+        'reason': 'NONE',
+      });
+      expect(info.state, ArTrackingState.paused);
+      expect(info.failureReason, 'NONE');
+      expect(info.isTracking, isFalse);
+
+      final tracking = ArTrackingInfo.fromMap(<Object?, Object?>{
+        'state': 'tracking',
+      });
+      expect(tracking.state, ArTrackingState.tracking);
+      expect(tracking.failureReason, isNull);
+      expect(tracking.isTracking, isTrue);
+    });
+
+    test('maps unknown values to unknown', () {
+      expect(ArTrackingState.fromWire('bogus'), ArTrackingState.unknown);
+      expect(ArTrackingState.fromWire(null), ArTrackingState.unknown);
+    });
+  });
+
+  group('ArPlacementMissReason', () {
+    test('parses wire values', () {
+      expect(ArPlacementMissReason.fromWire('notTracking'), ArPlacementMissReason.notTracking);
+      expect(ArPlacementMissReason.fromWire('noHit'), ArPlacementMissReason.noHit);
+      expect(ArPlacementMissReason.fromWire('noFrame'), ArPlacementMissReason.noFrame);
+      expect(ArPlacementMissReason.fromWire(null), ArPlacementMissReason.unknown);
+    });
+  });
 }
+

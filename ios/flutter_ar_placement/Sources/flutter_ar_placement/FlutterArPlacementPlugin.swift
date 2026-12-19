@@ -75,6 +75,14 @@ public class FlutterArPlacementPlugin: NSObject, FlutterPlugin, FlutterPlatformV
     }
   }
 
+  private func sendEvent(_ method: String, controllerId: Int, extra: [String: Any]) {
+    DispatchQueue.main.async { [weak self] in
+      var args: [String: Any] = ["controllerId": controllerId]
+      args.merge(extra) { _, new in new }
+      self?.channel?.invokeMethod(method, arguments: args)
+    }
+  }
+
   private func sendError(controllerId: Int, code: String, message: String?) {
     DispatchQueue.main.async { [weak self] in
       self?.channel?.invokeMethod(
@@ -108,6 +116,20 @@ public class FlutterArPlacementPlugin: NSObject, FlutterPlugin, FlutterPlatformV
       onCleared: { [weak self] in self?.sendEvent("onModelCleared", controllerId: controllerId) },
       onError: { [weak self] code, message in
         self?.sendError(controllerId: controllerId, code: code, message: message)
+      },
+      onTrackingChanged: { [weak self] state, reason in
+        self?.sendEvent(
+          "onTrackingStateChanged",
+          controllerId: controllerId,
+          extra: ["state": state, "reason": reason ?? NSNull()]
+        )
+      },
+      onPlacementMissed: { [weak self] reason in
+        self?.sendEvent(
+          "onPlacementMissed",
+          controllerId: controllerId,
+          extra: ["reason": reason]
+        )
       }
     )
     views[controllerId] = WeakView(view)

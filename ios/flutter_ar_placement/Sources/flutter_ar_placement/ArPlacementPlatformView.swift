@@ -31,6 +31,9 @@ final class ArPlacementPlatformView: NSObject, FlutterPlatformView, ARSCNViewDel
   private let onPlaced: () -> Void
   private let onCleared: () -> Void
   private let onError: (String, String?) -> Void
+  private let onTrackingChanged: (String, String?) -> Void
+  private let onPlacementMissed: (String) -> Void
+  private var lastTrackingWire: String?
 
   private var modelPath: String
   private var modelRootNode: SCNNode?
@@ -49,7 +52,9 @@ final class ArPlacementPlatformView: NSObject, FlutterPlatformView, ARSCNViewDel
     params: ArPlacementCreationParams,
     onPlaced: @escaping () -> Void,
     onCleared: @escaping () -> Void,
-    onError: @escaping (String, String?) -> Void
+    onError: @escaping (String, String?) -> Void,
+    onTrackingChanged: @escaping (String, String?) -> Void,
+    onPlacementMissed: @escaping (String) -> Void
   ) {
     self.options = params.options
     self.modelPath = params.modelPath
@@ -58,6 +63,8 @@ final class ArPlacementPlatformView: NSObject, FlutterPlatformView, ARSCNViewDel
     self.onPlaced = onPlaced
     self.onCleared = onCleared
     self.onError = onError
+    self.onTrackingChanged = onTrackingChanged
+    self.onPlacementMissed = onPlacementMissed
     super.init()
 
     containerView.frame = frame
@@ -262,10 +269,14 @@ final class ArPlacementPlatformView: NSObject, FlutterPlatformView, ARSCNViewDel
     case .both: alignment = .any
     }
     guard let query = sceneView.raycastQuery(from: location, allowing: .estimatedPlane, alignment: alignment) else {
+      onPlacementMissed("noHit")
       return
     }
     let results = sceneView.session.raycast(query)
-    guard let result = results.first else { return }
+    guard let result = results.first else {
+      onPlacementMissed("noHit")
+      return
+    }
     placeModel(at: result.worldTransform)
   }
 
@@ -323,6 +334,33 @@ final class ArPlacementPlatformView: NSObject, FlutterPlatformView, ARSCNViewDel
 
   func session(_ session: ARSession, didFailWithError error: Error) {
     onError("sessionFailed", error.localizedDescription)
+  }
+
+  func session(_ session: ARSession, cameraDidChangeTrackingState camera: ARCamera) {
+    let wire: String
+    var reason: String?
+    switch camera.trackingState {
+    case .normal:
+      wire = "tracking"
+    case .notAvailable:
+      wire = "stopped"
+      reason = "NOT_AVAILABLE"
+    case .limited(let limitedReason):
+      wire = "paused"
+      switch limitedReason {
+      case .initializing: reason = "INITIALIZING"
+      case .excessiveMotion: reason = "EXCESSIVE_MOTION"
+      case .insufficientFeatures: reason = "INSUFFICIENT_FEATURES"
+      case .relocalizing: reason = "RELOCALIZING"
+      @unknown default: reason = "UNKNOWN"
+      }
+    @unknown default:
+      wire = "unknown"
+    }
+    if wire != lastTrackingWire {
+      lastTrackingWire = wire
+      onTrackingChanged(wire, reason)
+    }
   }
 
   // MARK: - Plane visualizers

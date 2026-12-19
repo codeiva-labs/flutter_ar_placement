@@ -13,6 +13,7 @@ import androidx.lifecycle.Lifecycle
 import com.google.ar.core.Anchor
 import com.google.ar.core.Config
 import com.google.ar.core.Frame
+import com.google.ar.core.TrackingState
 import io.github.sceneview.ModelLoadState
 import io.github.sceneview.SurfaceType
 import io.github.sceneview.ar.ARCoreAvailability
@@ -47,12 +48,15 @@ internal fun ArPlacementScreen(
     onModelPlaced: () -> Unit,
     onModelCleared: () -> Unit,
     onError: (code: String, message: String?) -> Unit,
+    onTrackingStateChanged: (state: String, reason: String?) -> Unit,
+    onPlacementMissed: (reason: String) -> Unit,
 ) {
     val engine = rememberEngine()
     val modelLoader = rememberModelLoader(engine)
     val materialLoader = rememberMaterialLoader(engine)
 
     val latestFrame = remember { LatestFrame() }
+    val trackingGate = remember { TrackingStateGate() }
     var anchor by remember { mutableStateOf<Anchor?>(null) }
 
     // reset() / clearModel(): drop the placed anchor and go back to scanning.
@@ -89,7 +93,23 @@ internal fun ArPlacementScreen(
         planeRenderer = state.options.showPlaneVisualizers,
         permissionHandler = permissionHandler,
         lifecycle = lifecycle,
-        onSessionUpdated = { _, frame -> latestFrame.frame = frame },
+        onSessionUpdated = { _, frame ->
+            latestFrame.frame = frame
+            // Camera tracking state, reported to Dart only on change. Without this a
+            // session that never reaches TRACKING (e.g. ARCore VIO failing on the device)
+            // is indistinguishable from one where the user simply has not tapped yet:
+            // every hit test is dropped silently and the UI waits forever.
+            val camera = frame.camera
+            val state = trackingStateWire(camera.trackingState)
+            val reason = if (camera.trackingState == TrackingState.TRACKING) {
+                null
+            } else {
+                camera.trackingFailureReason.name
+            }
+            if (trackingGate.shouldReport(state, reason)) {
+                onTrackingStateChanged(state, reason)
+            }
+        },
         onSessionFailed = { error ->
             Log.e(TAG, "AR session failed", error)
             onError("sessionFailed", error.message)
@@ -110,18 +130,37 @@ internal fun ArPlacementScreen(
                 // duplicated underneath itself.
                 if (node == null) {
                     val frame = latestFrame.frame
-                    if (frame != null) {
-                        val hit = runCatching {
-                            placementHit(frame, event.x, event.y, instantPlacement = true)
+                    val tracking = frame?.camera?.trackingState
+                    val hit = frame?.let { f ->
+                        runCatching {
+                            placementHit(f, event.x, event.y, instantPlacement = true)
                         }.getOrNull()
-                        val newAnchor = hit?.let {
-                            runCatching { it.createAnchor() }.getOrNull()
-                        }
-                        if (newAnchor != null) {
-                            runCatching { anchor?.detach() }
-                            anchor = newAnchor
-                            onModelPlaced()
-                        }
+                    }
+                    val newAnchor = hit?.let {
+                        runCatching { it.createAnchor() }.getOrNull()
+                    }
+                    // One line per tap: enough to tell "no frame yet", "not tracking" and
+                    // "tracking but nothing under the finger" apart in logcat.
+                    Log.i(
+                        TAG,
+                        "tap x=${event.x} y=${event.y} tracking=$tracking " +
+                            "hit=${hit?.trackable?.trackingState} " +
+                            "anchored=${newAnchor != null}",
+                    )
+                    if (newAnchor != null) {
+                        runCatching { anchor?.detach() }
+                        anchor = newAnchor
+                        onModelPlaced()
+                    } else {
+                        // Never drop a tap silently: the UI needs to be able to say why
+                        // nothing appeared instead of leaving the hint up forever.
+                        onPlacementMissed(
+                            when {
+                                frame == null -> "noFrame"
+                                tracking != TrackingState.TRACKING -> "notTracking"
+                                else -> "noHit"
+                            },
+                        )
                     }
                 }
             },

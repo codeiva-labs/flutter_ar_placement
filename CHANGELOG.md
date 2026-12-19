@@ -1,3 +1,18 @@
+## 0.2.4
+
+* Report camera tracking state to Dart: new `ArTrackingInfo` / `ArTrackingState`
+  (`onTrackingChanged` on `ArPlacementView`, `controller.tracking`) and a native
+  `onTrackingStateChanged` event. Emitted on change only, so a UI can explain that
+  placement is not possible yet (ARCore initialising, or the device's
+  visual-inertial tracker cannot hold a lock) instead of showing a "tap to place"
+  hint that does nothing.
+* Report missed taps: new `ArPlacementMissReason` / `onPlacementMissed`. The native
+  side used to drop a tap silently whenever the hit test returned nothing (most
+  often because the camera was not in `TrackingState.TRACKING`); it now emits
+  `noFrame` / `notTracking` / `noHit` and logs one diagnostic line per tap
+  (x, y, tracking state, hit state, anchored) under tag `ArPlacementScreen`.
+* iOS: also report `cameraDidChangeTrackingState` and missed-raycast taps.
+
 ## 0.2.3
 
 * Fix Android camera preview only covering a strip at the top of the view: `ARSceneView`

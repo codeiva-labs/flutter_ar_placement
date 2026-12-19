@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 
 import 'ar_placement_error.dart';
 import 'ar_placement_options.dart';
+import 'ar_tracking_state.dart';
 import 'controller.dart';
 import 'platform_interface.dart';
 
@@ -24,6 +25,8 @@ class ArPlacementView extends StatefulWidget {
     this.options = const ArPlacementOptions(),
     this.onModelPlaced,
     this.onError,
+    this.onTrackingChanged,
+    this.onPlacementMissed,
     this.unsupportedBuilder,
   });
 
@@ -42,6 +45,15 @@ class ArPlacementView extends StatefulWidget {
 
   /// Called when the native session reports an error.
   final ValueChanged<ArPlacementError>? onError;
+
+  /// Called when the camera tracking state changes (on change only, not per
+  /// frame). Placement only works while [ArTrackingInfo.isTracking].
+  final ValueChanged<ArTrackingInfo>? onTrackingChanged;
+
+  /// Called when a tap on the AR view did not place a model, with the reason.
+  /// Lets the UI explain why nothing appeared instead of sitting on a stale
+  /// "tap to place" hint.
+  final ValueChanged<ArPlacementMissReason>? onPlacementMissed;
 
   /// Replaces the default "AR not supported" placeholder.
   final WidgetBuilder? unsupportedBuilder;
@@ -92,6 +104,14 @@ class _ArPlacementViewState extends State<ArPlacementView> {
         _controller.setModelPlaced(false);
       case 'onError':
         widget.onError?.call(ArPlacementError.fromMap(arguments));
+      case 'onTrackingStateChanged':
+        final info = ArTrackingInfo.fromMap(arguments);
+        _controller.setTrackingInfo(info);
+        widget.onTrackingChanged?.call(info);
+      case 'onPlacementMissed':
+        widget.onPlacementMissed?.call(
+          ArPlacementMissReason.fromWire(arguments['reason'] as String?),
+        );
       default:
         // Unknown events are ignored for forward compatibility.
         break;

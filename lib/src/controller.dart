@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import 'ar_tracking_state.dart';
 import 'platform_interface.dart';
 
 int _nextControllerId = 1;
@@ -18,8 +19,14 @@ class FlutterArPlacementController {
 
   final ValueNotifier<bool> _modelPlaced = ValueNotifier<bool>(false);
 
+  final ValueNotifier<ArTrackingInfo> _tracking =
+      ValueNotifier<ArTrackingInfo>(const ArTrackingInfo());
+
   /// Whether the current model has been placed on a plane.
   ValueListenable<bool> get modelPlaced => _modelPlaced;
+
+  /// Latest camera tracking state (updated on change only).
+  ValueListenable<ArTrackingInfo> get tracking => _tracking;
 
   /// Clears the placement and resumes plane scanning.
   Future<void> reset() => FlutterArPlacementPlatform.instance.reset(controllerId);
@@ -45,8 +52,14 @@ class FlutterArPlacementController {
     _modelPlaced.value = placed;
   }
 
+  /// Internal to the plugin; called by [ArPlacementView].
+  void setTrackingInfo(ArTrackingInfo info) {
+    _tracking.value = info;
+  }
+
   /// Releases resources held by the controller.
   void dispose() {
     _modelPlaced.dispose();
+    _tracking.dispose();
   }
 }

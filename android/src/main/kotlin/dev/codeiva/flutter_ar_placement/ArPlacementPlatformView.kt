@@ -56,6 +56,20 @@ internal class ArPlacementPlatformView(
                 onModelPlaced = { plugin.sendEvent("onModelPlaced", controllerId) },
                 onModelCleared = { plugin.sendEvent("onModelCleared", controllerId) },
                 onError = { code, message -> plugin.sendError(controllerId, code, message) },
+                onTrackingStateChanged = { state, reason ->
+                    plugin.sendEvent(
+                        "onTrackingStateChanged",
+                        controllerId,
+                        mapOf("state" to state, "reason" to reason),
+                    )
+                },
+                onPlacementMissed = { reason ->
+                    plugin.sendEvent(
+                        "onPlacementMissed",
+                        controllerId,
+                        mapOf("reason" to reason),
+                    )
+                },
             )
         }
         plugin.registerView(this)

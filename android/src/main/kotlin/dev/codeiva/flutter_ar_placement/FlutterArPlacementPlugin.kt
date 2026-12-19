@@ -135,9 +135,12 @@ class FlutterArPlacementPlugin :
     internal val arPermissionHandler: ARPermissionHandler =
         DelegatingArPermissionHandler { permissionHandler }
 
-    internal fun sendEvent(method: String, controllerId: Int) {
+    internal fun sendEvent(method: String, controllerId: Int, extra: Map<String, Any?> = emptyMap()) {
         mainHandler.post {
-            channel?.invokeMethod(method, mapOf("controllerId" to controllerId))
+            val payload = HashMap<String, Any?>(extra.size + 1)
+            payload["controllerId"] = controllerId
+            payload.putAll(extra)
+            channel?.invokeMethod(method, payload)
         }
     }
 
