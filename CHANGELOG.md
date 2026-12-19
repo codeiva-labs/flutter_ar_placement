@@ -1,3 +1,15 @@
+## 0.2.5
+
+* Fix the placed model drifting / sliding around even while the phone is held still.
+  A tap that resolved through Instant Placement (`hitTestInstantPlacement`) produced an
+  anchor tied to a screen-space `InstantPlacementPoint`, whose pose ARCore re-estimates
+  every frame from the current camera ray — so the anchor (and the model) kept moving.
+  The hit pose is now snapshotted into a plain world-fixed `Session.createAnchor(hitPose)`
+  anchor, and re-anchored once at the true depth when the point reports `FULL_TRACKING`.
+  Plane hits are unchanged (they already anchored directly).
+* Detach the placement anchor when the AR view is disposed (it was only detached on
+  reset/re-tap, leaving the anchor registered with the session until it closed).
+
 ## 0.2.4
 
 * Report camera tracking state to Dart: new `ArTrackingInfo` / `ArTrackingState`

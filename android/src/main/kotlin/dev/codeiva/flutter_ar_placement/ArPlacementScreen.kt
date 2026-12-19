@@ -3,6 +3,7 @@ package dev.codeiva.flutter_ar_placement
 import android.util.Log
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -13,6 +14,8 @@ import androidx.lifecycle.Lifecycle
 import com.google.ar.core.Anchor
 import com.google.ar.core.Config
 import com.google.ar.core.Frame
+import com.google.ar.core.InstantPlacementPoint
+import com.google.ar.core.Session
 import com.google.ar.core.TrackingState
 import io.github.sceneview.ModelLoadState
 import io.github.sceneview.SurfaceType
@@ -36,6 +39,19 @@ private class LatestFrame {
     var frame: Frame? = null
 }
 
+/** Holds the live ARCore session without triggering recomposition. */
+private class LatestSession {
+    var session: Session? = null
+}
+
+/**
+ * The approximate instant-placement point whose pose was snapshotted into a fixed anchor.
+ * Kept so the anchor can move to the true depth once ARCore reports FULL_TRACKING.
+ */
+private class PendingInstant {
+    var point: InstantPlacementPoint? = null
+}
+
 /**
  * The AR scene: detects planes, lets the user tap a surface to place the local `.glb`
  * model, and reflects controller state (scale, rotation, reset) coming from Dart.
@@ -56,16 +72,23 @@ internal fun ArPlacementScreen(
     val materialLoader = rememberMaterialLoader(engine)
 
     val latestFrame = remember { LatestFrame() }
+    val latestSession = remember { LatestSession() }
+    val pendingInstant = remember { PendingInstant() }
     val trackingGate = remember { TrackingStateGate() }
     var anchor by remember { mutableStateOf<Anchor?>(null) }
 
     // reset() / clearModel(): drop the placed anchor and go back to scanning.
     LaunchedEffect(state.placementResetToken) {
         if (state.placementResetToken > 0) {
+            pendingInstant.point = null
             anchor?.let { runCatching { it.detach() } }
             anchor = null
             onModelCleared()
         }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { runCatching { anchor?.detach() } }
     }
 
     val modelLocation = state.modelPath
@@ -95,6 +118,24 @@ internal fun ArPlacementScreen(
         lifecycle = lifecycle,
         onSessionUpdated = { _, frame ->
             latestFrame.frame = frame
+            // A snapshot anchor from an approximate instant-placement hit sits at the guessed
+            // depth (~1 m along the tap ray). Once ARCore knows the true depth, move to it.
+            pendingInstant.point?.let { point ->
+                if (point.trackingState == TrackingState.STOPPED) {
+                    pendingInstant.point = null
+                } else if (point.trackingMethod ==
+                    InstantPlacementPoint.TrackingMethod.FULL_TRACKING
+                ) {
+                    pendingInstant.point = null
+                    val refined = latestSession.session
+                        ?.let { s -> runCatching { s.createAnchor(point.pose) }.getOrNull() }
+                    if (refined != null) {
+                        val previous = anchor
+                        anchor = refined
+                        runCatching { previous?.detach() }
+                    }
+                }
+            }
             // Camera tracking state, reported to Dart only on change. Without this a
             // session that never reaches TRACKING (e.g. ARCore VIO failing on the device)
             // is indistinguishable from one where the user simply has not tapped yet:
@@ -110,6 +151,8 @@ internal fun ArPlacementScreen(
                 onTrackingStateChanged(state, reason)
             }
         },
+        onSessionCreated = { session -> latestSession.session = session },
+        onSessionResumed = { session -> latestSession.session = session },
         onSessionFailed = { error ->
             Log.e(TAG, "AR session failed", error)
             onError("sessionFailed", error.message)
@@ -136,8 +179,29 @@ internal fun ArPlacementScreen(
                             placementHit(f, event.x, event.y, instantPlacement = true)
                         }.getOrNull()
                     }
-                    val newAnchor = hit?.let {
-                        runCatching { it.createAnchor() }.getOrNull()
+                    val newAnchor = hit?.let { h ->
+                        runCatching {
+                            val point = h.trackable as? InstantPlacementPoint
+                            val approx = point?.trackingMethod ==
+                                InstantPlacementPoint.TrackingMethod.SCREENSPACE_WITH_APPROXIMATE_DISTANCE
+                            when (AnchorSource.forHit(
+                                isInstantPlacement = point != null,
+                                isApproximateInstant = approx,
+                            )) {
+                                // A screen-space instant-placement point re-estimates its pose
+                                // every frame from the camera ray; an anchor created from the
+                                // point follows it and the model drifts while the phone is
+                                // still. Snapshot the pose into a plain world-fixed anchor and
+                                // refine it to the true depth once ARCore knows it.
+                                AnchorSource.SNAPSHOT -> {
+                                    pendingInstant.point = point
+                                    val session = latestSession.session
+                                    if (session == null) h.createAnchor() else session.createAnchor(h.hitPose)
+                                }
+                                AnchorSource.DIRECT -> h.createAnchor()
+                                AnchorSource.PLANE -> h.createAnchor()
+                            }
+                        }.getOrNull()
                     }
                     // One line per tap: enough to tell "no frame yet", "not tracking" and
                     // "tracking but nothing under the finger" apart in logcat.
