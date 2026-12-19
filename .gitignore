@@ -32,3 +32,6 @@ migrate_working_dir/
 /build/
 /coverage/
 /example/android/build/
+
+# FVM Version Cache
+.fvm/
