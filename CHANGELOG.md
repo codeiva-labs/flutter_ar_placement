@@ -1,5 +1,10 @@
 ## 0.2.1
 
+* Fix Android crash on platform-view creation (second cause): the host `ComposeView`
+  let Compose resolve the window recomposer, which walks up to Flutter's root
+  `FlutterView` (no `ViewTreeLifecycleOwner`) and threw `ViewTreeLifecycleOwner not
+  found from io.flutter.embedding.android.FlutterView`. The plugin now creates its own
+  lifecycle-aware recomposer and sets it as the parent composition context.
 * Fix Android crash on platform-view creation: `ArPlacementComposeHostView` moved its
   `LifecycleRegistry` to `RESUMED` before `SavedStateRegistryController.performAttach()`,
   which throws `IllegalStateException: Restarter must be created only during owner's
