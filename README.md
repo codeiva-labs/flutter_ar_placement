@@ -61,7 +61,7 @@ asset. The host app is responsible for downloading/caching it.
 | Platform | Status |
 | --- | --- |
 | Android | Implemented (`0.2.0`) — ARCore via SceneView 4.81.0 (Filament, Compose), plane detection, tap-to-place, local GLB loading. |
-| iOS | Implemented (`0.3.0`) — ARKit (`ARSCNView`, SceneKit) with plane detection, tap-to-place and local GLB loading via GLTFSceneKit. |
+| iOS | Implemented (`0.2.0`) — ARKit (`ARSCNView`, SceneKit) with plane detection, tap-to-place and local GLB loading via GLTFSceneKit. |
 
 ## Android integration notes
 
