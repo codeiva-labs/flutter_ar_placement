@@ -9,7 +9,7 @@ Pod::Spec.new do |s|
   s.description      = <<-DESC
 In-app AR placement plugin: load a local GLB and place it on a detected plane.
                        DESC
-  s.homepage         = 'https://github.com/codeiva-labs/flutter_ar_placement'
+  s.homepage         = 'https://github.com/codeiva-labs/flutter-ar-placement'
   s.license          = { :file => '../LICENSE' }
   s.author           = { 'Codeiva Labs' => 'labs@codeiva.dev' }
   s.source           = { :path => '.' }
