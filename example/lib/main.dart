@@ -95,9 +95,9 @@ class _HomePageState extends State<HomePage> {
             ),
             const Spacer(),
             const Text(
-              'Stage 1 scaffold: the native AR view is not wired up yet, so '
-              'isSupported() returns false and the AR screen shows the '
-              'fallback placeholder.',
+              'Android (stage 2): tap a detected surface to place the local '
+              'GLB model. The AR view asks for the camera permission and '
+              'ARCore availability on first use.',
               style: TextStyle(fontSize: 12, color: Colors.black54),
             ),
           ],

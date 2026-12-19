@@ -4,7 +4,7 @@
 #
 Pod::Spec.new do |s|
   s.name             = 'flutter_ar_placement'
-  s.version          = '0.0.1'
+  s.version          = '0.2.0'
   s.summary          = 'In-app AR placement plugin: load a local GLB and place it on a detected plane.'
   s.description      = <<-DESC
 In-app AR placement plugin: load a local GLB and place it on a detected plane.
