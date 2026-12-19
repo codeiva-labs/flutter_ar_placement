@@ -61,7 +61,7 @@ asset. The host app is responsible for downloading/caching it.
 | Platform | Status |
 | --- | --- |
 | Android | Implemented (`0.2.0`) — ARCore via SceneView 4.81.0 (Filament, Compose), plane detection, tap-to-place, local GLB loading. |
-| iOS | Scaffold — channel plumbing only; ARKit/RealityKit rendering in stage 3 (`0.3.0`). |
+| iOS | Implemented (`0.3.0`) — ARKit (`ARSCNView`, SceneKit) with plane detection, tap-to-place and local GLB loading via GLTFSceneKit. |
 
 ## Android integration notes
 
@@ -77,6 +77,17 @@ Camera permission is requested at runtime by the AR view the first time it is sh
 `isSupported()` resolves ARCore availability asynchronously (`ArCoreApk.checkAvailabilityAsync`)
 and returns `true` when the device supports ARCore (including when Google Play Services for AR
 still needs to be installed — the AR view then runs ARCore's install/update flow).
+
+## iOS integration notes
+
+- Add `NSCameraUsageDescription` to the host app's `Info.plist` (ARKit requires camera access).
+- The plugin uses ARKit world tracking (`ARWorldTrackingConfiguration`) with an `ARSCNView`, and
+  loads the local `.glb` with [GLTFSceneKit](https://github.com/magicien/GLTFSceneKit)
+  (CocoaPods dependency `GLTFSceneKit ~> 0.3.0`; Swift Package dependency `>= 0.4.0`).
+- `isSupported()` returns `ARWorldTrackingConfiguration.isSupported`.
+- Camera permission is requested on first display; denial emits `permissionDenied`.
+- Behaviour matches Android: tap a plane/system to place (raycast), bottom-aligned model,
+  `reset` / `clearModel` / `setScale` / `setRotation` / `setModel` and the same events.
 
 ### Behaviour on Android
 
